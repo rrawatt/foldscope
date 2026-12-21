@@ -1,0 +1,8 @@
+{
+  "steps": [
+    {"name": "fill", "algorithm": "median"},
+    {"name": "scale", "algorithm": "robust"},
+    {"name": "model", "algorithm": "logistic", "params": {"class_weight": "balanced"}}
+  ],
+  "disabled": []
+}

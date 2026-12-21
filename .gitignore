@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.*_cache/
+build/
+dist/
+*.joblib
+*.ckpt
+*.safetensors
+catboost_info/
+AutogluonModels/
