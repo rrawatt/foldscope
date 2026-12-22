@@ -303,3 +303,31 @@ def test_chronos_contract():
     chronos = pytest.importorskip("chronos")
     assert callable(chronos.BaseChronosPipeline.from_pretrained)
     assert callable(chronos.BaseChronosPipeline.predict_quantiles)
+
+
+@pytest.mark.parametrize("classes", [2, 3])
+def test_xgboost_probability_roundoff(data, classes):
+    import warnings
+
+    from foldscope.evaluation import classification
+
+    pytest.importorskip("xgboost")
+    X, _, _ = data
+    y = np.arange(len(X)) % classes
+    model = Model("weighted_xgb", options={"n_estimators": 12}).fit(X[:120], y[:120])
+    test = X[120:]
+    p = model.predict_proba(test)
+    assert p.dtype == np.float64
+    np.testing.assert_allclose(p.sum(1), 1.0, rtol=0, atol=1e-14)
+    np.testing.assert_allclose(p, model.backend_.predict_proba(test), rtol=1e-6)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UserWarning)
+        assert np.isfinite(classification(y[120:], model.predict(test), p)["log_loss"])
+
+
+def test_xgboost_warns_on_training_collisions(data):
+    pytest.importorskip("xgboost")
+    X, _, y = data
+    X = X.assign(amount=1_000_000 + np.arange(len(X)) * 0.01)
+    with pytest.warns(UserWarning, match="float32.*amount"):
+        Model("weighted_xgb", options={"n_estimators": 2}).fit(X, y)

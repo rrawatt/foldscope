@@ -39,7 +39,12 @@ before calling. Infinite inputs are invalid. Most algorithms require complete da
   functional workflows return configured callables. For example,
   `default_registry().create("ks", alpha=.01)(before, after)`. Metadata describes
   the registered defaults. Some optional dependencies expose broader capabilities.
-  `DependencyError` names missing extras or native-library problems. Use a standard
+  `check_dependencies(extra)` explicitly imports the requested runtime backends
+  and returns a dictionary of import paths and instructions for unavailable
+  modules. It checks imports only. Calling a component directly can raise
+  `DependencyError` with the package, import name and extra. Print the exception
+  for installation guidance. Backend failures retain the original cause.
+  Use a standard
   logging handler on `foldscope.pipelines` for `fit_step` records with `step`,
   `rows` and `features` fields.
 

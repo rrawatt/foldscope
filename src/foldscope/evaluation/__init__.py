@@ -7,6 +7,7 @@ from scipy.stats import ks_2samp
 from sklearn import metrics as sk
 
 from ..core.base import ContractError
+from ..core.probability import probability_matrix
 from ..monitoring import vector
 
 
@@ -57,17 +58,7 @@ def classification(
         result[name] = metric(y, pred, zero_division=np.nan, **kwargs)
     if proba is None:
         return result
-    p = np.asarray(proba, dtype=float)
-    if p.ndim == 1 and binary:
-        p = np.column_stack([1 - p, p])
-    if (
-        p.shape != (len(y), len(labels))
-        or not np.isfinite(p).all()
-        or p.min() < 0
-        or p.max() > 1
-        or not np.allclose(p.sum(1), 1, rtol=1e-6)
-    ):
-        raise ContractError("Invalid class probabilities")
+    p = probability_matrix(proba, len(y), len(labels))
     truth = y[:, None] == labels
     observed = truth[:, 1] if binary else (labels[p.argmax(1)] == y)
     confidence = p[:, 1] if binary else p.max(1)

@@ -10,15 +10,16 @@ without creating a pipeline.
 
 ## Installation
 
-Use CPython 3.12 on 64-bit Linux for the tested configuration. From the extracted
-project root on Pop!_OS or another Linux distribution, run
+Use CPython 3.12 or 3.13 for the full time-series extra. Python 3.14 supports
+the core library and forecasting. Gaussian HMM regime detection and PELT break
+detection require 3.12 or 3.13. From the project root on Linux, run
 
 ```bash
 python3.12 -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
 python -m pip install .
-python examples/01_classification.py
+python -c "import foldscope; print(foldscope.__version__)"
 ```
 
 The core installs NumPy, pandas, SciPy, scikit-learn and joblib. It includes preprocessing,
@@ -29,6 +30,32 @@ and several financial methods. Install selected extras in the same environment.
 python -m pip install '.[timeseries,finance,optimisation]'
 python -m pip install '.[trees,features]'
 ```
+
+On Windows with Python 3.14, use a separate environment if you need both
+time-series diagnostics. After installing 64-bit Python 3.13, run these commands
+from the checkout in PowerShell and select that interpreter in your notebook.
+
+```powershell
+py -3.13 -m venv .venv313
+.\.venv313\Scripts\python.exe -m pip install --upgrade pip
+.\.venv313\Scripts\python.exe -m pip install --only-binary=hmmlearn,ruptures ".[timeseries]"
+```
+
+To check optional imports before fitting, run the following in the environment
+you use for testing. The check returns an empty dictionary when imports succeed.
+It never installs packages or downloads model weights.
+
+```python
+from foldscope import check_dependencies
+
+for message in check_dependencies("timeseries").values():
+    print(message)
+```
+
+Replace `timeseries` with `trees`, `deep-learning` or another runtime extra.
+For a direct call that needs an unavailable library, catch
+`foldscope.DependencyError` and print it to show the installation guidance.
+See [backend compatibility](docs/backends.md) for version-specific details.
 
 For an ordinary laptop, start with CPU, one job and small batches. A 16 GB machine
 does not have to install all extras. Tree libraries may require the OpenMP runtime
@@ -90,8 +117,7 @@ pipeline.enable("scale")
 
 Replace whole steps by name, set a nested parameter with two underscores, or use
 `remove(name)`. The registry belongs to the caller. A new extension implements the
-contract, registers a factory and provides documentation and tests. See
-[example 16](examples/16_register.py). Configuration uses registered names and JSON
+contract, registers a factory and provides documentation and tests. Configuration uses registered names and JSON
 values. Keep the original specification with your experiment.
 
 ## Architecture and scope
@@ -114,27 +140,12 @@ captured by an external callback.
 
 ## Examples
 
-Run each file from the repository root with `python examples/FILE.py`.
-The scripts create deterministic synthetic inputs. Several fit stochastic models.
-
-| File | Requirements |
-| --- | --- |
-| [01 Classification](examples/01_classification.py) | Core |
-| [02 Regression](examples/02_regression.py) | Core |
-| [03 Anomaly flags](examples/03_anomalies.py) | Core |
-| [04 Imputation](examples/04_imputation.py) | Core |
-| [05 Selection](examples/05_selection.py) | Core |
-| [06 Foundation prediction](examples/06_foundation.py) | `foundation`, review checkpoint terms, then pass `--run --backend tabicl` |
-| [07 Financial forecast](examples/07_financial_forecast.py) | `timeseries` |
-| [08 Volatility and risk](examples/08_volatility_risk.py) | `finance` |
-| [09 Search](examples/09_optimisation.py) | `optimisation` |
-| [10 Explanation](examples/10_explain.py) | Core |
-| [11 Calibration](examples/11_calibration.py) | Core |
-| [12 Intervals](examples/12_conformal.py) | Core |
-| [13 Drift](examples/13_drift.py) | Core |
-| [14 Independent validation](examples/14_validation.py) | Core |
-| [15 Paired benchmarking](examples/15_benchmark.py) | Core |
-| [16 Registration](examples/16_register.py) | Core |
+Open the [example notebooks](examples/) using a kernel in your Foldscope
+environment. Start with [classification](examples/classification.ipynb) for
+core estimators and optional tree comparisons, or [forecasting](examples/forecasting.ipynb)
+with the `timeseries` extra. Some notebooks retrieve public datasets.
+The classification notebook lists skipped tree models and their installation
+commands. The forecasting notebook reports each unavailable diagnostic separately.
 
 ## Development and release checks
 

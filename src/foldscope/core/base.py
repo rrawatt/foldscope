@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import importlib
 from abc import ABC, abstractmethod
 from typing import Any, Protocol, Self
 
@@ -10,22 +9,12 @@ import pandas as pd
 from sklearn.base import BaseEstimator, TransformerMixin
 from sklearn.exceptions import NotFittedError
 
+from .dependencies import DependencyError as DependencyError
+from .dependencies import require as require
+
 
 class ContractError(ValueError):
     """A schema, task, or statistical precondition was violated."""
-
-
-class DependencyError(ImportError):
-    """An optional backend or backend dependency is unavailable."""
-
-
-def require(module: str, extra: str) -> Any:
-    try:
-        return importlib.import_module(module)
-    except (ImportError, OSError) as exc:
-        raise DependencyError(
-            f"Cannot load {module}. Install foldscope[{extra}] and check native libraries. {exc}"
-        ) from exc
 
 
 class Predictor(Protocol):

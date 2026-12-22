@@ -9,7 +9,9 @@ from sklearn.utils.class_weight import compute_sample_weight
 from ..core.base import Component, ContractError, require
 from ..core.config import Budget
 from ..core.data import Schema, frame, target
+from ..core.probability import probability_matrix
 from .backends import build
+from .precision import check_xgb_features
 
 
 class Model(Component):
@@ -75,6 +77,8 @@ class Model(Component):
                 raise ContractError("Weighting not supported")
             kwargs["sample_weight"] = compute_sample_weight(weight, labels)
         model = build(self.algorithm, self.task, self.seed, device, options)
+        if self.algorithm == "weighted_xgb":
+            check_xgb_features(X, training=True)
         model.fit(X, labels, **kwargs)
         self.backend_ = model
         self.schema_ = schema
@@ -87,6 +91,8 @@ class Model(Component):
     def _validate(self, X: pd.DataFrame) -> None:
         self._check()
         self.schema_.validate(self._data(X))
+        if self.algorithm == "weighted_xgb":
+            check_xgb_features(X, training=False)
 
     def predict(self, X: pd.DataFrame) -> np.ndarray:
         self._validate(X)
@@ -96,7 +102,10 @@ class Model(Component):
         self._validate(X)
         if self.task != "classification":
             raise ContractError("Classification required")
-        return np.asarray(self.backend_.predict_proba(X))
+        raw = self.backend_.predict_proba(X)
+        if self.algorithm == "weighted_xgb":
+            return probability_matrix(raw, len(X), len(self.classes_))
+        return np.asarray(raw)
 
     def score(self, X: pd.DataFrame, y: Any) -> float:
         metric = accuracy_score if self.task == "classification" else r2_score

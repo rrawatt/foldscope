@@ -1,8 +1,8 @@
 # Backend and hardware notes
 
 See [the release review](releases.md) for package versions, release activity and
-software license sources. The project targets Python 3.12 and 3.13. Verification
-used Python 3.12 on Linux x86-64. In particular scikit-learn 1.8 or later supports
+software license sources. Core support covers CPython 3.12 through 3.14.
+Optional backend compatibility varies. In particular scikit-learn 1.8 or later supports
 the elastic-net logistic API used here. The upper bounds are compatibility
 boundaries, not a promise that all combinations were tested. Use a separate
 virtual environment for each materially different backend stack.
@@ -14,7 +14,7 @@ virtual environment for each materially different backend stack.
 | extraction | Featuretools and tsfresh. The tested Woodwork version imports pkg_resources. This extra retains setuptools 77–80 for runtime compatibility. Featuretools, Boruta and hmmlearn have older releases. Recheck compatibility before upgrading their dependencies. |
 | trees | LightGBM, CatBoost, XGBoost. CPU by default. The CatBoost GPU option uses Torch for device discovery and needs a compatible NVIDIA build. Native GPU support of other tree libraries is outside this wrapper. |
 | gam | pyGAM requires SciPy below 1.17 for this release. Install in the project environment. |
-| timeseries, finance | AutoARIMA, LightGBM, STL, Gaussian HMM, PELT and arch GJR-GARCH. Observations must be finite and strictly ordered. |
+| timeseries, finance | AutoARIMA, LightGBM, STL, Gaussian HMM and PELT (Python 3.12–3.13), and arch GJR-GARCH. Observations must be finite and strictly ordered. |
 | causal, survival | DoubleML PLR and lifelines CoxPH. Read the identification and censoring assumptions. |
 | optimisation, automl | Optuna and CPU AutoGluon Tabular. GP search also requires Torch. AutoGluon writes a separate predictor directory for each fit. Clean it up when finished. |
 | explainability, counterfactual | SHAP and InterpretML, or DiCE. DiCE pulls XGBoost. Its random search resets global RNG state internally. Foldscope restores Python and NumPy RNGs afterward. Avoid simultaneous DiCE calls in threads. KernelSHAP sampling and third-party parallel code may vary between runs. |
@@ -22,6 +22,37 @@ virtual environment for each materially different backend stack.
 | deep-learning | CPU or CUDA Torch for LightGCN, continuous TabDDPM and Integrated Gradients. Synthcity 0.2.12 required NumPy below 2 and Torch below 2.3. Its dependency constraints conflict with this project, motivating the limited local diffusion implementation. |
 | foundation, chronos | Lazy tabular and temporal pretrained models. See below. |
 | dev | pytest, Ruff, mypy and build. |
+
+## Python 3.14 and time-series diagnostics
+
+The version 1.0.0 package metadata excluded Python 3.14. The updated checkout
+allows 3.14 and uses Python version markers on two optional requirements.
+The `timeseries` extra still installs AutoARIMA, statsmodels and LightGBM
+on 3.14, including 3.14.2. The following packages are excluded there.
+
+* [hmmlearn 0.3.3](https://pypi.org/project/hmmlearn/0.3.3/#files) provides no
+  CPython 3.14 wheel for Windows AMD64 or Linux x86-64.
+* [ruptures 1.1.10](https://pypi.org/project/ruptures/1.1.10/#files) also
+  has no such wheels and declares Python below 3.14.
+
+Both publish wheels for CPython 3.12 and 3.13 on those platforms. Use one of
+these interpreters for `regimes` and `breaks`. AutoGluon Tabular 1.6.4 also
+requires Python below 3.14. In notebooks, check `sys.executable` to confirm the
+selected interpreter and restart the kernel after changing packages.
+
+## XGBoost numerical precision
+
+The weighted classifier checks for finite values outside the float32 range
+during fit and inference. During training it also warns when distinct supplied
+values would merge after conversion to float32. Previously rounded inputs cannot
+be recovered. For high-offset features, subtract a training-derived reference in
+higher precision before conversion and reuse it unchanged on evaluation data.
+
+Weighted XGBoost probabilities, classification metrics and binary calibration
+validate probabilities in float64. Rows within an absolute sum error of 1e-6 are
+normalised. Non-finite, out-of-bounds or materially inconsistent probabilities
+raise a contract error. This corrects roundoff at the probability interface.
+XGBoost retains its internal training precision.
 
 ## CPU setup and budgets
 
