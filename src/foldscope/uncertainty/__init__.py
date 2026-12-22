@@ -5,12 +5,13 @@ from typing import Any, Self
 import numpy as np
 import pandas as pd
 from scipy.optimize import minimize_scalar
-from scipy.special import expit, logit
+from scipy.special import expit, log_expit, logit
 from sklearn.isotonic import IsotonicRegression
 from sklearn.linear_model import LogisticRegression
 
 from ..core.base import Component, ContractError
 from ..core.data import frame, target
+from ..core.probability import probability_matrix
 
 
 def check_holdout(model: Any, X: pd.DataFrame, task: str) -> None:
@@ -30,7 +31,7 @@ class Calibration(Component):
         if len(model.classes_) != 2 or not np.array_equal(model.classes_, np.unique(labels)):
             raise ContractError("Both binary classes required")
         z = (labels == model.classes_[1]).astype(int)
-        p = model.predict_proba(X)[:, 1]
+        p = probability_matrix(model.predict_proba(X), len(X), 2)[:, 1]
         scores = logit(p.clip(1e-10, 1 - 1e-10))
         if self.method == "platt":
             self.backend_ = LogisticRegression(C=1e6).fit(scores[:, None], z)
@@ -40,7 +41,7 @@ class Calibration(Component):
 
             def nll(log_t: float) -> float:
                 s = scores / np.exp(log_t)
-                return float(np.mean(np.logaddexp(0, s) - z * s))
+                return float(-np.mean(log_expit((2 * z - 1) * s)))
 
             optimum = minimize_scalar(nll, bounds=(-6, 6), method="bounded")
             if not optimum.success:
@@ -56,7 +57,7 @@ class Calibration(Component):
 
     def predict_proba(self, X: pd.DataFrame) -> np.ndarray:
         self._check()
-        p = self.model_.predict_proba(X)[:, 1]
+        p = probability_matrix(self.model_.predict_proba(X), len(X), 2)[:, 1]
         s = logit(p.clip(1e-10, 1 - 1e-10))
         if self.method == "temperature":
             q = expit(s / self.temperature_)
