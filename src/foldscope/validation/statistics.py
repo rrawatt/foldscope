@@ -127,7 +127,11 @@ def var_backtest(
     counts = np.bincount(2 * hits[:-1] + hits[1:], minlength=4).reshape(2, 2)
     if (counts.sum(1) == 0).any() or (counts.sum(0) == 0).any():
         return out
-    unrestricted = sum(ll(row[1], row.sum(), row[1] / row.sum()) for row in counts)
+    unrestricted = 0.0
+    for row in counts:
+        events = float(row[1])
+        total = float(row.sum())
+        unrestricted += ll(events, total, events / total)
     pooled = ll(hits[1:].sum(), len(hits) - 1, hits[1:].mean())
     ind = max(0.0, 2 * (unrestricted - pooled))
     for key, stat, df in [

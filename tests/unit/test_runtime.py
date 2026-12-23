@@ -40,12 +40,15 @@ def test_explicit_fallback(monkeypatch):
         assert fs.Budget(device="cuda", allow_fallback=True).resolve_device() == "cpu"
 
 
-def test_limits(data):
+def test_limits(data, monkeypatch):
     plan = fs.preflight(2**20, budget=fs.Budget(memory_mb=1))
     with pytest.raises(MemoryError), execution(plan):
         pytest.fail("entered execution despite insufficient memory")
+    # Coarse Windows clocks can return equal readings for a short CPU fit.
+    clock = iter([10.0, 12.0])
+    monkeypatch.setattr("foldscope.core.resources.perf_counter", lambda: next(clock))
     with pytest.raises(TimeoutError):
-        fs.Model(budget=fs.Budget(seconds=1e-12)).fit(data[0], data[2])
+        fs.Model(budget=fs.Budget(seconds=1.0)).fit(data[0], data[2])
 
 
 def test_offline_and_explicit_integrity(tmp_path, monkeypatch, data):

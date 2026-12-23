@@ -7,7 +7,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import asdict, replace
 from pathlib import Path
-from time import monotonic
+from time import perf_counter
 from typing import Any
 
 import psutil
@@ -72,7 +72,7 @@ def execution(plan: dict[str, Any]) -> Iterator[None]:
             "Input and checkpoint estimate exceeds available RAM/VRAM or budget. Reduce data or select CPU."
         )
     b = plan["budget"]
-    start = monotonic()
+    start = perf_counter()
     if b["jobs"] > (os.cpu_count() or 1):
         warnings.warn("More jobs than visible CPUs requested", HardwareWarning, stacklevel=2)
     try:
@@ -84,5 +84,5 @@ def execution(plan: dict[str, Any]) -> Iterator[None]:
                 "Backend exhausted memory. Reduce batch/context size or explicitly select another device."
             ) from exc
         raise
-    if b["seconds"] is not None and monotonic() - start > b["seconds"]:
+    if b["seconds"] is not None and perf_counter() - start > b["seconds"]:
         raise TimeoutError("Operation exceeded the time budget, checked on return from the backend")

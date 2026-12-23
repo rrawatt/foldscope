@@ -1,6 +1,6 @@
 """Small, explicitly supervised TabM training loop and TabDPT task adapter."""
 
-from time import monotonic
+from time import perf_counter
 from typing import Any, Self
 
 import numpy as np
@@ -35,7 +35,7 @@ class TabMEstimator:
         self.architecture = {"k": 8, "n_blocks": 2, "d_block": 64, "dropout": 0.1} | architecture
 
     def fit(self, X: pd.DataFrame, y: np.ndarray) -> Self:
-        begun = monotonic()
+        begun = perf_counter()
         limit = settings().budget.seconds
         tabm = require("tabm", "tabm")
         torch = require("torch", "tabm")
@@ -64,7 +64,7 @@ class TabMEstimator:
             for _ in range(self.epochs):
                 order = rng.permutation(len(X))
                 for start in range(0, len(X), self.batch):
-                    if limit is not None and monotonic() - begun > limit:
+                    if limit is not None and perf_counter() - begun > limit:
                         raise TimeoutError(
                             "TabM exceeded the training budget before the next batch"
                         )
