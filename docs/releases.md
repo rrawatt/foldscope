@@ -38,8 +38,9 @@ reproducing checks, not a transitive lock file.
 | [setuptools](https://pypi.org/project/setuptools/80.10.2/) | 80.10.2 | 2026-01-25 | MIT |
 | [shap](https://pypi.org/project/shap/0.54.1/) | 0.54.1 | 2026-10-16 | MIT License |
 | [statsmodels](https://pypi.org/project/statsmodels/0.15.0/) | 0.15.0 | 2026-08-27 | BSD-3-Clause |
+| [tabm](https://pypi.org/project/tabm/0.0.3/) | 0.0.3 | 2025-08-14 | Apache-2.0 |
+| [tabdpt](https://pypi.org/project/tabdpt/1.3.2/) | 1.3.2 | 2026-11-02 | Apache-2.0 |
 | [tabicl](https://pypi.org/project/tabicl/2.2.1/) | 2.2.1 | 2026-12-04 | BSD-3-Clause |
-| [tabpfn](https://pypi.org/project/tabpfn/10.5.0/) | 10.5.0 | 2026-12-16 | Apache-2.0 |
 | [torch](https://pypi.org/project/torch/2.16.0/) | 2.16.0 | 2026-12-17 | Multiple, see distribution license bundle |
 | [tsfresh](https://pypi.org/project/tsfresh/0.21.2/) | 0.21.2 | 2026-05-31 | MIT |
 | [umap-learn](https://pypi.org/project/umap-learn/0.6.1/) | 0.6.1 | 2026-12-18 | BSD |

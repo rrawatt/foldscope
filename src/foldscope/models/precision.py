@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 
 from ..core.base import ContractError
+from ..core.policy import PrecisionWarning
 
 
 def check_xgb_features(X: pd.DataFrame, *, training: bool) -> None:
@@ -31,6 +32,6 @@ def check_xgb_features(X: pd.DataFrame, *, training: bool) -> None:
             "XGBoost float32 conversion merges distinct training values in "
             + ", ".join(collisions)
             + ". Consider centering these features in higher precision before fitting.",
-            UserWarning,
+            PrecisionWarning,
             stacklevel=3,
         )

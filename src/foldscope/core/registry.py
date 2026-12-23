@@ -1,10 +1,11 @@
 """Explicit, instance-owned component catalogues."""
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from typing import Any
 
 from .base import ContractError
+from .results import Report
 
 
 @dataclass(frozen=True)
@@ -19,6 +20,15 @@ class Capability:
     inputs: str = "finite numeric DataFrame"
     limits: str = "in memory, CPU"
     backend_notes: str = "Only wrapper capabilities advertised."
+    family: str = "custom"
+    research_maturity: str = "unassessed"
+    integration_maturity: str = "custom"
+    reference: str = ""
+    validation: str = ""
+    license: str = "Check distribution terms"
+    checkpoint_license: str | None = None
+    network: str = "Declared by the extension author"
+    reproducibility: str = "Inspect estimator seed and backend version"
 
 
 class Registry:
@@ -32,6 +42,10 @@ class Registry:
 
     def list(self, task: str | None = None) -> tuple[Capability, ...]:
         return tuple(m for m, _ in self._items.values() if task is None or task in m.tasks)
+
+    def catalogue(self, task: str | None = None) -> Report:
+        """Inspect documentation, limitations and verification advice without fitting."""
+        return Report([asdict(entry) for entry in self.list(task)])
 
     def describe(self, name: str) -> Capability:
         if name not in self._items:

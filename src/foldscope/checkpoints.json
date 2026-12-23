@@ -1,0 +1,55 @@
+{
+  "tabdpt": {
+    "repository": "Layer6/TabDPT",
+    "revision": "a5ca6e01c0fa09ec68c73e958e5199d1932abb3a",
+    "license": "apache-2.0",
+    "files": [
+      {
+        "name": "tabdpt1_3.safetensors",
+        "size": 252233296,
+        "sha256": "97dc3b60bfad6b42ec1a07b7e121d86b0fc7c9fd67c8d2eaac3d815da197eacb"
+      }
+    ]
+  },
+  "chronos": {
+    "repository": "amazon/chronos-bolt-tiny",
+    "revision": "b2a474ce261ca45f27a2113e01fc731cf34f9095",
+    "license": "apache-2.0",
+    "files": [
+      {
+        "name": "config.json",
+        "size": 1120,
+        "sha256": "278f0086733031635fb1c861cb01c1bad6477420c7fcb19381a2993e335785e0"
+      },
+      {
+        "name": "model.safetensors",
+        "size": 34622352,
+        "sha256": "75068728d376d2bec670379eeef4bfb4d24c0cfe24d957451f8d19b447030a32"
+      }
+    ]
+  },
+  "tabicl_classification": {
+    "repository": "jingang/TabICL",
+    "revision": "4dcd344ece2c00be9e831fdd35bed57b5ad83e19",
+    "license": "bsd-3-clause",
+    "files": [
+      {
+        "name": "tabicl-classifier-v2-20260212.ckpt",
+        "size": 110368038,
+        "sha256": "bdc7dbd5e4ff21f8f0456fcf90c6b7cdf72dbea960f2d05b19bec19f9b3d4ed0"
+      }
+    ]
+  },
+  "tabicl_regression": {
+    "repository": "jingang/TabICL",
+    "revision": "4dcd344ece2c00be9e831fdd35bed57b5ad83e19",
+    "license": "bsd-3-clause",
+    "files": [
+      {
+        "name": "tabicl-regressor-v2-20260212.ckpt",
+        "size": 114324594,
+        "sha256": "0db9cb538f114e79026bf08f45f41ad8dd7ad2de2aaca9a5ca8cd3bd9748ae7a"
+      }
+    ]
+  }
+}

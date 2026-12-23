@@ -20,7 +20,10 @@ _EXTRAS = MappingProxyType(
         "trees": ("lightgbm", "catboost", "xgboost"),
         "features": ("boruta", "umap"),
         "extraction": ("featuretools", "tsfresh"),
-        "foundation": ("tabpfn", "tabicl"),
+        "foundation": ("tabicl",),
+        "tabdpt": ("tabdpt",),
+        "tabm": ("tabm",),
+        "reporting": ("matplotlib", "reportlab"),
         "chronos": ("chronos", "torch"),
         "finance": ("arch",),
         "gam": ("pygam",),
@@ -84,6 +87,8 @@ def _guidance(root: str, extra: str) -> str:
         f'From the Foldscope project root run:\npython -m pip install ".[{extra}]"'
         f'\nFor a published Foldscope installation use: python -m pip install "foldscope[{extra}]"'
     )
+    if root == "tabdpt":
+        hint += "\nUse a separate environment if your Transformers stack requires huggingface-hub 2 or newer."
     if root == "torch":
         hint += "\nFor CPU or CUDA wheels, select the matching build at https://pytorch.org/get-started/locally/."
     return hint

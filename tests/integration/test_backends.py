@@ -245,9 +245,9 @@ def test_automl(data, tmp_path):
     assert m.predict_proba(X[120:]).shape == (40, 2)
 
 
-@pytest.mark.parametrize("name", ["tabpfn", "tabicl"])
+@pytest.mark.parametrize("name", ["tabicl"])
 def test_foundation_contract(name, tmp_path, monkeypatch):
-    monkeypatch.setenv("SKB_DATA_DIRECTORY", str(tmp_path))
+    monkeypatch.setenv("HF_HUB_OFFLINE", "1")
     pytest.importorskip(name)
     for task in ["classification", "regression"]:
         model = build(name, task, 42, "cpu", {})
@@ -259,8 +259,8 @@ def test_foundation_contract(name, tmp_path, monkeypatch):
 @pytest.mark.parametrize(
     ("name", "task"),
     [
-        ("tabpfn", "classification"),
-        ("tabpfn", "regression"),
+        ("tabdpt", "classification"),
+        ("tabdpt", "regression"),
         ("tabicl", "classification"),
         ("tabicl", "regression"),
         ("chronos", "forecast"),
@@ -268,16 +268,22 @@ def test_foundation_contract(name, tmp_path, monkeypatch):
 )
 def test_weights(name, task, monkeypatch, tmp_path):
     path = os.getenv(f"FOLDSCOPE_{name.upper()}_{task.upper()}")
-    if not path and os.getenv("FOLDSCOPE_NETWORK") != "1":
-        pytest.skip("Provide a checkpoint or enable network tests after reviewing terms")
-    monkeypatch.setenv("SKB_DATA_DIRECTORY", str(tmp_path))
+    if name == "tabdpt":
+        path = os.getenv("FOLDSCOPE_TABDPT", path)
+    if not path:
+        pytest.skip("Provide a reviewed local checkpoint")
+    monkeypatch.setenv("HF_HUB_OFFLINE", "1")
     pytest.importorskip(name)
+    import socket
+
+    def offline(*args, **kwargs):
+        pytest.fail("Local inference attempted network access")
+
+    monkeypatch.setattr(socket.socket, "connect", offline)
     rng = np.random.default_rng(1024)
     X = pd.DataFrame(rng.normal(size=(360, 4)), columns=list("abcd"))
     if name == "chronos":
-        forecast = (
-            Forecast("chronos", checkpoint=path or "amazon/chronos-bolt-tiny").fit(X.a).forecast(3)
-        )
+        forecast = Forecast("chronos", checkpoint=path).fit(X.a).forecast(3)
         assert len(forecast) == 3 and np.isfinite(forecast).all()
     else:
         y = (X.a > 0).astype(int) if task == "classification" else X.a - X.b
@@ -286,6 +292,10 @@ def test_weights(name, task, monkeypatch, tmp_path):
         )
         result = fitted.predict(X[-5:])
         assert result.shape == (5,) and np.isfinite(result).all()
+        if name == "tabdpt" and task == "regression":
+            quantiles = fitted.predict_quantiles(X[-5:])
+            assert quantiles.shape == (5, 3)
+            assert np.all(np.diff(quantiles.to_numpy(), axis=1) >= 0)
         if task == "classification":
             np.testing.assert_allclose(fitted.predict_proba(X[-5:]).sum(1), 1, atol=1e-5)
 
@@ -331,3 +341,18 @@ def test_xgboost_warns_on_training_collisions(data):
     X = X.assign(amount=1_000_000 + np.arange(len(X)) * 0.01)
     with pytest.warns(UserWarning, match="float32.*amount"):
         Model("weighted_xgb", options={"n_estimators": 2}).fit(X, y)
+
+
+def test_tabdpt_signatures():
+    """Check the installed API even when weight acquisition has not been authorised."""
+    from inspect import signature
+
+    module = pytest.importorskip("tabdpt")
+    for cls in [module.TabDPTClassifier, module.TabDPTRegressor]:
+        signature(cls).bind(
+            device="cpu", model_weight_path="local", compile=False, use_flash=False, verbose=False
+        )
+    controls = dict(seed=42, n_ensembles=1, context_size=None, batch_size=32)
+    signature(module.TabDPTClassifier.ensemble_predict_proba).bind(None, None, **controls)
+    signature(module.TabDPTRegressor.predict).bind(None, None, output_type="full", **controls)
+    signature(module.distribution_quantiles).bind(None, [0.1, 0.5])

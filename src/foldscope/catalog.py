@@ -4,6 +4,7 @@ from collections.abc import Callable
 from functools import partial
 from typing import Any
 
+from .core.references import technical_notes
 from .core.registry import Capability, Registry
 from .explainability import (
     ale,
@@ -45,7 +46,13 @@ def default_registry() -> Registry:
         **metadata: Any,
     ) -> None:
         r.register(
-            Capability(name, tuple(tasks.split()), tuple(dep.split()), **metadata),
+            Capability(
+                name,
+                tuple(tasks.split()),
+                tuple(dep.split()),
+                **technical_notes(name, dep),
+                **metadata,
+            ),
             factory,
         )
 
@@ -107,17 +114,17 @@ def default_registry() -> Registry:
     for task, methods in [
         (
             "classification",
-            "logistic majority weighted_xgb lightgbm catboost tabicl tabpfn",
+            "logistic majority weighted_xgb lightgbm catboost tabicl tabdpt tabm",
         ),
         (
             "regression",
-            "ols mean ridge gam gp quantile lightgbm catboost tabicl tabpfn",
+            "ols mean ridge gam gp quantile lightgbm catboost tabicl tabdpt tabm",
         ),
     ]:
         for method in methods.split():
             name = (
                 f"{method}_{task}"
-                if method in ("lightgbm", "catboost", "tabicl", "tabpfn")
+                if method in ("lightgbm", "catboost", "tabicl", "tabdpt", "tabm")
                 else method
             )
             dep = {
@@ -127,7 +134,8 @@ def default_registry() -> Registry:
             }.get(method, method if name != method else "scikit-learn")
             limits = {
                 "gp": "Cubic fit time in row count",
-                "tabpfn": "10k rows (1k on CPU), 500 columns, 10 classes, weight terms apply",
+                "tabm": "Local training, dense numeric inputs. Cost scales with ensemble width.",
+                "tabdpt": "Local reviewed weights, CPU or CUDA. Check retrieval context and memory.",
                 "tabicl": "Pretraining 300–48k rows, 2–100 columns, device memory dependent",
                 "weighted_xgb": "Classes 0..K-1",
             }.get(method, "In memory, backend limits apply")
@@ -137,7 +145,7 @@ def default_registry() -> Registry:
                 partial(Model, algorithm=method, task=task),
                 dep,
                 probabilities=task == "classification",
-                gpu=method in ("catboost", "tabicl", "tabpfn"),
+                gpu=method in ("catboost", "tabicl", "tabdpt", "tabm"),
                 missing=method in ("weighted_xgb", "lightgbm", "catboost", "quantile"),
                 categorical=method == "catboost",
                 inputs="Numeric features + labels, CatBoost also accepts non-null strings",

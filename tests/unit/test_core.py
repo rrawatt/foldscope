@@ -21,7 +21,7 @@ def test_lazy():
         [
             sys.executable,
             "-c",
-            "import sys,foldscope; foldscope.default_registry(); assert not {'torch','shap','tabpfn','catboost','lightgbm','optuna'} & sys.modules.keys()",
+            "import sys,foldscope; foldscope.default_registry(); assert not {'torch','shap','tabicl','tabdpt','tabm','catboost','lightgbm','optuna'} & sys.modules.keys()",
         ],
         check=True,
     )

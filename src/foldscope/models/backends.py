@@ -13,7 +13,7 @@ def build(name: str, task: str, seed: int, device: str, params: dict[str, Any]) 
     if task not in ("classification", "regression"):
         raise ContractError(task)
     suffix = "Classifier" if classifier else "Regressor"
-    if device != "cpu" and name not in ("tabicl", "tabpfn", "catboost"):
+    if device != "cpu" and name not in ("tabicl", "tabdpt", "tabm", "catboost"):
         raise ContractError("This wrapper only supports CPU")
     basic: dict[str, tuple[Any, dict[str, Any]]] = (
         {
@@ -52,17 +52,17 @@ def build(name: str, task: str, seed: int, device: str, params: dict[str, Any]) 
         return require("xgboost", "trees").XGBClassifier(
             **(dict(random_state=seed, n_jobs=1) | params)
         )
-    if name in ("tabpfn", "tabicl"):
-        prefix = "TabPFN" if name == "tabpfn" else "TabICL"
-        cls = getattr(require(name, "foundation"), prefix + suffix, None)
-        if cls is None:
-            raise ContractError(f"Installed {name} does not support {task}")
-        options = dict(
-            device=Budget(device=device).resolve_device(),
+    if name == "tabicl":
+        cls = getattr(require(name, "foundation"), "TabICL" + suffix)
+        return cls(
+            **(dict(n_estimators=1) | params),
+            device=device,
             random_state=seed,
-            n_estimators=1,
+            allow_auto_download=False,
         )
-        if name == "tabpfn":
-            options.update(fit_mode="low_memory", auto_scale_n_estimators=False)
-        return cls(**(options | params))
+    if name in {"tabm", "tabdpt"}:
+        from .neural import TabDPTAdapter, TabMEstimator
+
+        adapter = TabDPTAdapter if name == "tabdpt" else TabMEstimator
+        return adapter(task, seed, device, **params)
     raise ContractError(f"{name} unavailable for {task}")

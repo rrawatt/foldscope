@@ -5,9 +5,11 @@ from typing import Any, Self
 import numpy as np
 import pandas as pd
 
+from ..checkpoints import Checkpoints
 from ..core.base import Component, ContractError, require
-from ..core.config import Budget
 from ..core.data import frame, ordered
+from ..core.policy import controls, experimental
+from ..core.resources import execution, preflight
 from ..models import Model
 
 
@@ -38,7 +40,7 @@ class Forecast(Component):
         options: dict[str, Any] | None = None,
         seed: int = 42,
         device: str = "cpu",
-        checkpoint: str = "amazon/chronos-bolt-tiny",
+        checkpoint: str | None = None,
     ):
         self.method = method
         self.column = column
@@ -73,9 +75,19 @@ class Forecast(Component):
                 history.to_numpy(), **(self.options or {})
             )
         elif self.method == "chronos":
-            self.backend_ = require("chronos", "chronos").BaseChronosPipeline.from_pretrained(
-                self.checkpoint, device_map=Budget(device=self.device).resolve_device()
-            )
+            with controls():
+                experimental("chronos")
+                cache = Checkpoints()
+                backend = require("chronos", "chronos")
+                path = cache.verify("chronos", self.checkpoint)
+                self.checkpoint_ = {**cache.describe("chronos"), "path": str(path)}
+                self.resources_ = preflight(
+                    history.nbytes, checkpoint_bytes=self.checkpoint_["bytes"], device=self.device
+                )
+                with execution(self.resources_):
+                    self.backend_ = backend.BaseChronosPipeline.from_pretrained(
+                        str(path), device_map=self.resources_["device"], local_files_only=True
+                    )
         else:
             raise ContractError(self.method)
         self.history_ = history.copy()
@@ -101,7 +113,8 @@ class Forecast(Component):
         else:
             torch = require("torch", "chronos")
             inputs = torch.tensor(self.history_.to_numpy(), dtype=torch.float32)
-            _, means = self.backend_.predict_quantiles(inputs, prediction_length=horizon)
+            with execution(self.resources_):
+                _, means = self.backend_.predict_quantiles(inputs, prediction_length=horizon)
             values = means.reshape(-1).cpu().numpy()
         return pd.Series(
             np.asarray(values),

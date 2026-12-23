@@ -1,5 +1,7 @@
 # API and algorithms
 
+See the [working guide](working-guide.md) for configuration, environment diagnosis, evidence and independent validation.
+
 ## Shared contracts
 
 Public import paths start with `foldscope.`. Supervised components take an in-memory
@@ -66,15 +68,15 @@ before calling. Infinite inputs are invalid. Most algorithms require complete da
 
 ## Prediction and specialist models
 
-Use `Model(algorithm, task, options, seed, device, class_weight)`. The default
+Use `Model(algorithm, task, options, seed, device, class_weight, budget)`. The default
 classifier is logistic regression. No universal cleanup or scaling is applied.
 Class weights, including `"balanced"`, become training-fold sample weights. Avoid
 also weighting the backend through options.
 
 | Task | Algorithm keys and scope |
 | --- | --- |
-| classification | `majority`, `logistic` including binary credit default, `weighted_xgb` with balanced default and labels 0 through K−1, `lightgbm`, `catboost`, `tabpfn`, `tabicl` |
-| regression | `mean` for the historical average, `ols`, `ridge` for collinearity, `gam` for an additive Gaussian response, `gp` with posterior mean and standard deviation, `quantile` for LightGBM with alpha in options, `lightgbm`, `catboost`, `tabpfn`, `tabicl` |
+| classification | `majority`, `logistic` including binary credit default, `weighted_xgb` with balanced default and labels 0 through K−1, `lightgbm`, `catboost`, `tabicl`, `tabdpt`, `tabm` |
+| regression | `mean` for the historical average, `ols`, `ridge` for collinearity, `gam` for an additive Gaussian response, `gp` with posterior mean and standard deviation, `quantile` for LightGBM with alpha in options, `lightgbm`, `catboost`, `tabicl`, `tabdpt`, `tabm` |
 
 CatBoost infers nonnumeric features as categorical. Supply nonmissing string levels
 or specify integer-coded category names via `cat_features`. `interactions()` yields

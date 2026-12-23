@@ -20,13 +20,14 @@ virtual environment for each materially different backend stack.
 | explainability, counterfactual | SHAP and InterpretML, or DiCE. DiCE pulls XGBoost. Its random search resets global RNG state internally. Foldscope restores Python and NumPy RNGs afterward. Avoid simultaneous DiCE calls in threads. KernelSHAP sampling and third-party parallel code may vary between runs. |
 | monitoring, validation | River ADWIN and SALib Sobol analysis. |
 | deep-learning | CPU or CUDA Torch for LightGCN, continuous TabDDPM and Integrated Gradients. Synthcity 0.2.12 required NumPy below 2 and Torch below 2.3. Its dependency constraints conflict with this project, motivating the limited local diffusion implementation. |
-| foundation, chronos | Lazy tabular and temporal pretrained models. See below. |
+| tabm | Local supervised TabM training with PyTorch. |
+| reporting | Matplotlib charts and ReportLab PDF export. |
+| foundation, tabdpt, chronos | Lazy tabular and temporal pretrained models. See below. |
 | dev | pytest, Ruff, mypy and build. |
 
 ## Python 3.14 and time-series diagnostics
 
-The version 1.0.0 package metadata excluded Python 3.14. The updated checkout
-allows 3.14 and uses Python version markers on two optional requirements.
+Foldscope uses Python version markers on two optional requirements.
 The `timeseries` extra still installs AutoARIMA, statsmodels and LightGBM
 on 3.14, including 3.14.2. The following packages are excluded there.
 
@@ -85,36 +86,77 @@ There is no automatic substitution of a different algorithm.
 
 ## Pretrained weights and consent
 
-Foldscope supplies no checkpoints or access tokens. Review model terms and trusted
-provenance before using model files. Use `options={"model_path": "..."}` with
-tabular models or pass a local directory as `Forecast(..., checkpoint=...)`.
-The default may contact Hugging Face at first fit. Use `HF_HUB_OFFLINE=1` with
-local files if appropriate for your environment. Backend-specific authentication
-and caches remain under the user's control.
+Weights are excluded from Foldscope. Inference runs locally. Pinned repository
+revisions, filenames, advertised byte counts and SHA-256 values are stored in
+[checkpoints.json](../src/foldscope/checkpoints.json). Check the linked model
+terms before acquiring any files. The manager never sends training data.
+Only its explicit download operation uses the network.
 
-* [TabPFN](https://pypi.org/project/tabpfn/10.5.0/) exposes classifier and regressor
-  constructors. The wrapper defaults to one estimator, low-memory fit and a CPU
-  training cap of 1,000 rows. It caps all fits at 10,000 rows, 500 features and
-  10 classes. These are conservative wrapper limits. The inspected distribution
-  documents CPU limits up to 5,000 samples for newer versions and recommends
-  about 8 GB of VRAM or more for practical GPU use. Model-specific limits still
-  apply. The Apache-2.0 software license is separate from checkpoint terms.
-  The package describes 2.5, 2.6, 3, 3.5 and 3.5-Fast weights as non-commercial.
-  See the [3.5 license](https://huggingface.co/Prior-Labs/tabpfn_3_5/blob/main/LICENSE).
-  Earlier version 2 has separate attribution requirements. Confirm the exact
-  checkpoint and authorization before fit. A read-only home may require setting
-  SKB_DATA_DIRECTORY to a writable absolute path for skrub.
-* [TabICL](https://huggingface.co/jingang/TabICL) 2.2.1 has classifier and regressor
-  APIs. Both v2 checkpoints dated 20260212 appear on the BSD-3-Clause model card.
-  The package documents pretraining on 300–48,000 rows and 2–100 columns. Those
-  are training ranges, not hard limits or performance guarantees. The wrapper
-  defaults to one estimator. Allow for memory and CPU latency as row counts grow.
-* [Chronos-Bolt Tiny](https://huggingface.co/amazon/chronos-bolt-tiny) has an
-  Apache-2.0 model card. Its config specifies a 2,048-step context and native
-  prediction length 64. Longer histories are truncated by the backend. Longer
-  forecasts can require iterative extrapolation. Foldscope requests the backend
-  point output of predict_quantiles for one series.
+| Key | Model source | Checkpoint licence | Approximate size |
+| --- | --- | --- | --- |
+| tabicl_classification | [TabICL classifier v2](https://huggingface.co/jingang/TabICL) | BSD-3-Clause | 110 MB |
+| tabicl_regression | [TabICL regressor v2](https://huggingface.co/jingang/TabICL) | BSD-3-Clause | 114 MB |
+| tabdpt | [Layer 6 TabDPT](https://huggingface.co/Layer6/TabDPT) | Apache-2.0 | 252 MB |
+| chronos | [Chronos-Bolt Tiny](https://huggingface.co/amazon/chronos-bolt-tiny) | Apache-2.0 | 35 MB |
 
-The project license covers Foldscope source only. Recheck the terms for your
-specific checkpoint and intended use. Software metadata cannot resolve rights
-to data, generated samples or hosted services.
+```python
+from foldscope import Checkpoints, Model, configure
+
+cache = Checkpoints()
+print(cache.inspect())
+print(cache.describe("tabdpt"))
+# Only after reviewing licence and size, explicitly opt in to acquisition.
+with configure(offline=False):
+    local = cache.download("tabdpt", consent=True)
+cache.verify("tabdpt")
+model = Model("tabdpt", "regression", options={"model_path": str(local)})
+```
+
+Pass a directory to Checkpoints or set cache_dir inside configure before constructing the manager.
+A model with no explicit local path looks under the configured cache. Use
+`cache.remove("tabdpt", confirm=True)` to delete the known files of this
+revision only. To import a trusted file acquired elsewhere, pass its local
+path in model_path or use Forecast("chronos", checkpoint=directory). Chronos
+needs config.json and model.safetensors. Only files matching the reviewed
+revision are accepted. Select another revision through a reviewed catalogue
+change with new digests. Integrity checks cannot certify that a model is safe
+or appropriate. Keep the catalogue and checkpoint directories trusted.
+
+The default offline policy covers Foldscope model loading and acquisition.
+External code, data fetching in example notebooks and third-party plugins are
+outside its control. Use operating-system network isolation in restricted
+environments. No tokens, automatic login, licence acceptance or weight downloads
+are needed for core modelling.
+
+### Experimental neural models
+
+Use numeric DataFrames with matching feature names. Each model supports both
+classification and regression. The wrappers default to CPU. Use a separate
+virtual environment for TabDPT. The tested TabDPT package requires
+huggingface-hub below 2, while the tested Transformers installation for Chronos
+requires at least 2.4. Check transitive conflicts with pip check.
+
+- **TabICL** uses one estimator by default. The published pretraining ranges
+  of 300 to 48,000 rows and 2 to 100 columns are guidance, not hard limits.
+  Evaluate context and seed sensitivity on each dataset.
+- **TabDPT** uses the official inference package with compilation and Flash
+  Attention disabled by default. Set context_size and n_ensembles to control
+  retrieval and ensembling. Regression predict_quantiles returns a frame of
+  increasing requested levels. Check empirical calibration and possible
+  pretraining overlap. No conformal guarantee applies.
+- **TabM** uses the [upstream architecture](https://github.com/yandex-research/tabm)
+  with a local training loop. Input and regression target scaling use training
+  rows only. Defaults are 20 epochs, learning rate 0.002, eight members and two
+  blocks of width 64. Training minimises per-member cross-entropy or squared
+  error. Predictions average probabilities or inverse-scaled member means.
+  Optimise epochs inside development folds. There is no automatic early stopping.
+- **Chronos** uses a single series and the Bolt Tiny context. The native
+  forecast length is 64 and context is 2,048 observations. Longer horizons and
+  shortened histories require separate validation.
+
+Device and time controls are cooperative. The preflight estimate counts four
+input copies and one checkpoint on the host and a single input plus checkpoint
+on CUDA. It excludes optimizer state, hidden activations, backend workspace and
+attention caches. A successful check cannot guarantee that the job will fit.
+TabM checks elapsed time between batches. Other supervised fits and predictions
+check it at backend return. Neither approach preempts a native kernel.

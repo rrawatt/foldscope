@@ -83,6 +83,7 @@ class Conformal(Component):
         if not 0 < self.alpha < 1:
             raise ContractError("Alpha outside (0,1)")
         self.scores_ = np.sort(np.abs(target(X, y) - model.predict(X)))
+        self.training_index_ = model.training_index_.union(X.index)
         self.model_ = model
         self.ready_ = True
         return self

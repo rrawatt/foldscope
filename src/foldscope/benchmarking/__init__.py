@@ -3,6 +3,7 @@
 import pickle
 import tracemalloc
 import warnings
+from collections.abc import Callable
 from dataclasses import dataclass
 from time import perf_counter
 from typing import Any
@@ -14,6 +15,7 @@ from sklearn.base import clone
 from ..core.base import ContractError, require
 from ..core.config import Budget
 from ..core.data import frame, target
+from ..core.policy import configure, settings
 from ..core.results import Report
 from ..evaluation import classification, regression
 from ..optimisation.splits import folds
@@ -22,6 +24,22 @@ from ..validation.statistics import bootstrap
 
 @dataclass
 class BenchmarkReport(Report):
+    def leaderboard(
+        self, metric: str, *, higher_is_better: bool, subset: str = "all"
+    ) -> pd.DataFrame:
+        """Rank one measure on common finite pairs only."""
+        data = self.to_frame()
+        data = data.loc[data.subset == subset]
+        if data.empty or metric not in data or not pd.api.types.is_numeric_dtype(data[metric]):
+            raise ContractError("Specify a recorded numeric metric and subset")
+        paired = data.pivot(index=["seed", "fold"], columns="candidate", values=metric)
+        paired = paired.replace([np.inf, -np.inf], np.nan).dropna()
+        if paired.empty:
+            raise ContractError("No common finite observations")
+        return paired.agg(["mean", "std", "count"]).T.sort_values(
+            "mean", ascending=not higher_is_better
+        )
+
     def paired(self, left: str, right: str, metric: str) -> pd.DataFrame:
         """Left minus right on identical fold, seed and subset."""
         data = self.to_frame()
@@ -44,14 +62,21 @@ def _seeded(candidate: Any, seed: int) -> Any:
 def _measure(model: Any, X: pd.DataFrame, y: np.ndarray, test: pd.DataFrame) -> dict[str, Any]:
     if tracemalloc.is_tracing():
         raise ContractError("Benchmark needs exclusive tracemalloc access")
-    settings = model.get_params()
+    params = model.get_params()
     gpu = False
     torch: Any = None
-    for key, backend in settings.items():
-        if key.split("__")[-1] != "algorithm" or backend not in ("tabicl", "tabpfn"):
+    for key, backend in params.items():
+        if key.split("__")[-1] != "algorithm" or backend not in ("tabicl", "tabdpt", "tabm"):
             continue
-        device = settings.get(key.removesuffix("algorithm") + "device", "cpu")
-        if device != "cpu" and Budget(device=device).resolve_device() == "cuda":
+        prefix = key.removesuffix("algorithm")
+        with configure(**(params.get("policy") or {})) as cfg:
+            budget = params.get(prefix + "budget") or cfg.budget
+            device = params.get(prefix + "device") or budget.device
+        if (
+            device != "cpu"
+            and Budget(device=device, allow_fallback=budget.allow_fallback).resolve_device()
+            == "cuda"
+        ):
             torch = require("torch", "deep-learning")
             gpu = True
     if gpu:
@@ -94,7 +119,7 @@ class Benchmark:
         candidates: dict[str, Any],
         cv: Any = 5,
         seeds: tuple[int, ...] = (42,),
-        budget: Budget = Budget(),
+        budget: Budget | None = None,
     ):
         if (
             not candidates
@@ -107,7 +132,7 @@ class Benchmark:
         self.task = next(iter(candidates.values())).task
         self.cv = cv
         self.seeds = seeds
-        self.budget = budget
+        self.budget = budget or settings().budget
 
     def run(
         self,
@@ -116,6 +141,7 @@ class Benchmark:
         groups: pd.Series | None = None,
         noise: float = 0.01,
         block: int = 1,
+        scorers: dict[str, Callable[[np.ndarray, np.ndarray], float]] | None = None,
     ) -> BenchmarkReport:
         frame(X, missing=True)
         labels = target(X, y)
@@ -141,10 +167,12 @@ class Benchmark:
                         perturbed[key] = test[key] + rng.normal(size=len(b)) * scale * noise
                 for name, candidate in self.candidates.items():
                     model = _seeded(candidate, seed)
-                    run = _measure(model, train, labels[a], test)
+                    with configure(budget=self.budget):
+                        run = _measure(model, train, labels[a], test)
                     pred = run.pop("pred")
                     p = run.pop("proba")
-                    stress = model.predict(perturbed)
+                    with configure(budget=self.budget):
+                        stress = model.predict(perturbed)
                     for group, mask in slices.items():
                         actual = labels[b][mask]
                         if self.task == "classification":
@@ -155,6 +183,27 @@ class Benchmark:
                             metrics = regression(actual, pred[mask])
                             losses = np.abs(actual - pred[mask])
                             change = np.mean(np.abs(stress[mask] - pred[mask]))
+                        for metric, fn in (scorers or {}).items():
+                            if (
+                                metric in metrics
+                                or metric in run
+                                or metric
+                                in {
+                                    "candidate",
+                                    "task",
+                                    "seed",
+                                    "fold",
+                                    "subset",
+                                    "n",
+                                    "noise",
+                                    "config",
+                                    "perturbation_change",
+                                    "loss_low",
+                                    "loss_high",
+                                }
+                            ):
+                                raise ContractError(f"Reserved metric {metric}")
+                            metrics[metric] = float(fn(actual.copy(), pred[mask]))
                         bounds = (
                             bootstrap(losses, block=block, seed=seed, repeats=199)
                             if len(actual) > block

@@ -1,4 +1,4 @@
-# Foldscope 1.0
+# Foldscope
 
 Foldscope is a Python library for building and comparing machine learning workflows. Its
 central experiment is a controlled change to one component, evaluated on the same rows
@@ -7,6 +7,19 @@ without creating a pipeline.
 
 [API and algorithms](docs/api.md) · [Statistical conventions](docs/statistics.md) ·
 [Dependencies and licenses](docs/backends.md) · [Verification](docs/verification.md)
+
+[Guided review](docs/working-guide.md) · [Offline model policy](docs/backends.md#pretrained-weights-and-consent) · [Evidence catalogue](docs/catalogue.md)
+
+## What you can inspect before fitting
+
+- View the component catalogue with `default_registry().catalogue()`.
+- Check dependencies and resources with `environment()`, `hardware()` and `preflight()`.
+- Profile development data with `diagnose`. Review proposed treatments and caveats before choosing them.
+- Inspect enabled steps using `pipeline.preview()` and transformed evaluation frames with `pipeline.intermediate(X)`.
+- Freeze evaluation rules with `IndependentValidation` and record results with `Experiment.run`.
+
+See the [end-to-end review notebook](examples/independent_review.ipynb). The
+core path needs no external datasets, cloud credentials or model weights.
 
 ## Installation
 
@@ -22,7 +35,7 @@ python -m pip install .
 python -c "import foldscope; print(foldscope.__version__)"
 ```
 
-The core installs NumPy, pandas, SciPy, scikit-learn and joblib. It includes preprocessing,
+The core uses NumPy, pandas, SciPy, scikit-learn, joblib, packaging, psutil and threadpoolctl. It includes preprocessing,
 classical models, metrics, paired benchmarking, conformal intervals, statistical tests
 and several financial methods. Install selected extras in the same environment.
 
@@ -62,7 +75,11 @@ does not have to install all extras. Tree libraries may require the OpenMP runti
 (`libgomp1` on Ubuntu). XGBoost and default Linux PyTorch wheels may pull large
 accelerator packages even on CPU machines. See [backend notes](docs/backends.md)
 before installing neural or foundation extras. Importing Foldscope loads no weights.
-Calling `fit` on a foundation model can download separately licensed weights.
+Fitting uses local, verified checkpoints only. Missing files produce instructions.
+The optional `foundation` extra installs TabICL. Use `tabm` for local neural
+training or `tabdpt` in a separate environment. The `reporting` extra provides
+charts and PDF export. All three tabular neural integrations and Chronos are
+experimental. The earlier restricted checkpoint integration has been removed.
 
 ## First experiment
 
@@ -122,7 +139,7 @@ values. Keep the original specification with your experiment.
 
 ## Architecture and scope
 
-| Area | V1 entry points |
+| Area | Entry points |
 | --- | --- |
 | Contracts and configuration | `core` provides protocols, abstract transformations, budgets, schema guards, structured results and errors. `catalog` holds factories. |
 | Data and features | `preprocessing` flags anomalies, imputes, scales and encodes. `features` selects, projects and extracts. |
@@ -166,7 +183,7 @@ separates core tests, optional checks and limitations.
 
 ## Boundaries and roadmap
 
-V1 benchmarks single-output classification and regression. Specialized tasks have
+Foldscope benchmarks single-output classification and regression. Specialized tasks have
 their own metrics and entry points. Statistical results require checking the sampling
 assumptions in [the methods guide](docs/statistics.md). Resource settings are
 component-specific, with no operating-system memory isolation. Saved models require

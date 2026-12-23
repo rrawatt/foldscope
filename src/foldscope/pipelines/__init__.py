@@ -13,18 +13,26 @@ from sklearn.base import clone
 
 from ..core.base import Component, ContractError
 from ..core.data import Schema, frame, target
+from ..core.policy import configure, controls
 from ..core.registry import Registry
+from ..core.results import Report
 
 
 class MLPipeline(Component):
-    def __init__(self, steps: list[tuple[str, Any]], disabled: tuple[str, ...] = ()):
+    def __init__(
+        self,
+        steps: list[tuple[str, Any]],
+        disabled: tuple[str, ...] = (),
+        policy: dict[str, Any] | None = None,
+    ):
         self.steps = steps
+        self.policy = policy
         self.disabled = disabled
         names = [k for k, _ in steps]
         if (
             not names
             or len(set(names)) != len(names)
-            or any(not k or "__" in k or k in {"steps", "disabled"} for k in names)
+            or any(not k or "__" in k or k in {"steps", "disabled", "policy"} for k in names)
             or not set(disabled) <= set(names)
         ):
             raise ContractError("Use unique step names and disable only known steps")
@@ -43,6 +51,7 @@ class MLPipeline(Component):
             raise ContractError("Duplicate step")
         steps = dict(items)
         disabled = params.pop("disabled", self.disabled)
+        policy = params.pop("policy", self.policy)
         for k in list(params):
             if k in steps:
                 steps[k] = params.pop(k)
@@ -51,9 +60,13 @@ class MLPipeline(Component):
             if root not in steps or not sep:
                 raise ContractError(f"Unknown parameter {key}")
             steps[root] = clone(steps[root]).set_params(**{sub: val})
-        validated = type(self)(list(steps.items()), tuple(disabled))
+        validated = type(self)(list(steps.items()), tuple(disabled), policy)
         self._reset()
-        self.steps, self.disabled = validated.steps, validated.disabled
+        self.steps, self.disabled, self.policy = (
+            validated.steps,
+            validated.disabled,
+            validated.policy,
+        )
         return self
 
     def enable(self, name: str, enabled: bool = True) -> Self:
@@ -98,8 +111,27 @@ class MLPipeline(Component):
         self._check()
         return self.model_.classes_
 
+    def preview(self) -> Report:
+        """Check composition and inspect unfitted parameters without backend imports."""
+        self._active()
+        return Report(
+            [
+                dict(
+                    step=k,
+                    component=type(s).__name__,
+                    enabled=k not in self.disabled,
+                    parameters=repr(s.get_params(deep=False)),
+                )
+                for k, s in self.steps
+            ]
+        )
+
     def fit(self, X: pd.DataFrame, y: Any) -> Self:
         self._reset()
+        with configure(**(self.policy or {})), controls():
+            return self._fit(X, y)
+
+    def _fit(self, X: pd.DataFrame, y: Any) -> Self:
         schema = Schema.infer(X)
         labels = target(X, y)
         active = self._active()
@@ -129,30 +161,47 @@ class MLPipeline(Component):
         self.ready_ = True
         return self
 
+    def intermediate(self, X: pd.DataFrame) -> dict[str, pd.DataFrame]:
+        """Transform evaluation rows only. Training-specific encodings can differ."""
+        with configure(**(self.policy or {})), controls():
+            return self._transform(X, True)[1]
+
     def transform(self, X: pd.DataFrame) -> pd.DataFrame:
+        with configure(**(self.policy or {})), controls():
+            return self._transform(X, False)[0]
+
+    def _transform(
+        self, X: pd.DataFrame, keep: bool
+    ) -> tuple[pd.DataFrame, dict[str, pd.DataFrame]]:
+        outputs: dict[str, pd.DataFrame] = {}
         self._check()
         self.schema_.validate(X)
         data = X.copy()
-        for step in list(self.fitted_steps_.values())[:-1]:
+        for name, step in list(self.fitted_steps_.items())[:-1]:
             data = frame(step.transform(data), missing=True)
             if not data.index.equals(X.index):
                 raise ContractError("Step changed observation alignment")
+            if keep:
+                outputs[name] = data.copy()
         self.output_schema_.validate(data)
-        return data
+        return data, outputs
 
     def predict(self, X: pd.DataFrame) -> np.ndarray:
         data = self.transform(X)
-        return np.asarray(self.model_.predict(data)).reshape(len(X))
+        with configure(**(self.policy or {})), controls():
+            return np.asarray(self.model_.predict(data)).reshape(len(X))
 
     def predict_proba(self, X: pd.DataFrame) -> np.ndarray:
         data = self.transform(X)
         if self.task != "classification":
             raise ContractError("Classifier required")
-        return np.asarray(self.model_.predict_proba(data))
+        with configure(**(self.policy or {})), controls():
+            return np.asarray(self.model_.predict_proba(data))
 
     def score(self, X: pd.DataFrame, y: Any) -> float:
         data = self.transform(X)
-        return float(self.model_.score(data, target(X, y)))
+        with configure(**(self.policy or {})), controls():
+            return float(self.model_.score(data, target(X, y)))
 
     def clone(self) -> Self:
         return clone(self)
@@ -177,4 +226,5 @@ class MLPipeline(Component):
                 for s in config["steps"]
             ],
             tuple(config.get("disabled", ())),
+            config.get("policy"),
         )

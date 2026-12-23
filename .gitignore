@@ -10,3 +10,8 @@ dist/
 *.safetensors
 catboost_info/
 AutogluonModels/
+
+.hypothesis/
+.coverage*
+htmlcov/
+.venv*/
